@@ -14,7 +14,6 @@ from rocamonti.hotel import Hotel
 from rocamonti.models import (
     DocumentType,
     Guest,
-    Reservation,
     ReservationStatus,
     Room,
     RoomType,
@@ -332,4 +331,24 @@ def test_create_reservation_after_previous_reservation(booked_hotel) -> None:
         )
     assert second_reservation.reservation_id == "R2"
 
+def test_create_reservation_invalid_check_in_type(booked_hotel):
+    with pytest.raises(DataValidationError):
+        booked_hotel.create_reservation(
+            guest_id="PASSPORT-A12345",
+            room_number=101,
+            check_in="2026-07-01",
+            check_out=date(2026, 7, 5),
+            today=date(2026, 6, 30),
+        )
 
+def test_create_reservation_check_in_today(booked_hotel):
+    reservation = booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 6, 30),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    assert reservation.reservation_id == "R1"
+    assert reservation.status == ReservationStatus.CONFIRMED
