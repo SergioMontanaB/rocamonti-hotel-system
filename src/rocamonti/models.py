@@ -88,7 +88,7 @@ class Guest:
         self.document_number = document_number.strip().upper()
 
     @property
-    def guest_id(self):
+    def guest_id(self) -> str:
         return f"{self.document_type.name}-{self.document_number}"
 
 
@@ -125,7 +125,6 @@ class Reservation:
         self.status = status
 
         self._nightly_rate_snapshot = room.nightly_rate
-
 
         self._reservation_id: str | None = None
         if reservation_id is not None:

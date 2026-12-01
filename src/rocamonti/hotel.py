@@ -1,5 +1,13 @@
-from .exceptions import ConflictError, NotFoundError, RoomNotFoundError
-from .models import Guest, Reservation, Room
+from datetime import date, datetime
+
+from .exceptions import (
+    ConflictError,
+    DataValidationError,
+    NotFoundError,
+    OverlapError,
+    RoomNotFoundError,
+)
+from .models import Guest, Reservation, ReservationStatus, Room
 
 
 class Hotel:
@@ -8,6 +16,10 @@ class Hotel:
         self._guests: dict[str, Guest] = {}
         self._reservations: list[Reservation] = []
         self._next_id = 1
+
+    @property
+    def reservations(self) -> list[Reservation]:
+        return self._reservations.copy()
 
     def add_room(self, room: Room) -> Room:
         if room.room_number in self._rooms:
@@ -41,3 +53,57 @@ class Hotel:
         reservation_id = f"R{self._next_id}"
         self._next_id += 1
         return reservation_id
+
+    def is_room_available(
+        self, room_number: int, check_in: date, check_out: date
+    ) -> bool:
+        if check_in >= check_out:
+            raise DataValidationError("Check-in must be before check-out")
+
+        self.get_room(room_number)
+        for r in self._reservations:
+            if (
+                r.room.room_number == room_number
+                and r.status != ReservationStatus.CANCELLED
+                and check_in < r.check_out
+                and r.check_in < check_out
+            ):
+                return False
+        return True
+
+    def create_reservation(
+        self,
+        guest_id: str,
+        room_number: int,
+        check_in: date,
+        check_out: date,
+        today: date | None = None,
+    ) -> Reservation:
+        guest = self.get_guest(guest_id)
+        room = self.get_room(room_number)
+
+        if not isinstance(check_in, date) or isinstance(check_in, datetime):
+            raise DataValidationError("Check-in must be a date")
+
+        if not isinstance(check_out, date) or isinstance(check_out, datetime):
+            raise DataValidationError("Check-out must be a date")
+
+        if today is None:
+            today = date.today()
+
+        if check_in < today:
+            raise DataValidationError("Check-in cannot be in the past")
+
+        if not self.is_room_available(room_number, check_in, check_out):
+            raise OverlapError("Room is not available for these dates")
+
+        reservation = Reservation(
+            guest,
+            room,
+            check_in,
+            check_out,
+            reservation_id=self._generate_reservation_id(),
+        )
+
+        self._reservations.append(reservation)
+        return reservation
