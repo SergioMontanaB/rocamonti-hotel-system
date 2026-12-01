@@ -144,3 +144,16 @@ class Reservation:
     def total_cost(self) -> Decimal:
         cost = self._nightly_rate_snapshot * Decimal(self.nights)
         return cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+ALLOWED_TRANSITIONS = {
+    ReservationStatus.CONFIRMED: {
+        ReservationStatus.CHECKED_IN,
+        ReservationStatus.CANCELLED,
+    },
+    ReservationStatus.CHECKED_IN: {
+        ReservationStatus.CHECKED_OUT,
+    },
+    ReservationStatus.CHECKED_OUT: set(),
+    ReservationStatus.CANCELLED: set(),
+}

@@ -3,6 +3,7 @@ from datetime import date, datetime
 from .exceptions import (
     ConflictError,
     DataValidationError,
+    InvalidTransitionError,
     NotFoundError,
     OverlapError,
     RoomNotFoundError,
@@ -107,3 +108,51 @@ class Hotel:
 
         self._reservations.append(reservation)
         return reservation
+
+    def get_reservation(self, reservation_id: str) -> Reservation:
+        for reservation in self._reservations:
+            if reservation.reservation_id == reservation_id:
+                return reservation
+
+        raise NotFoundError(
+            f"Reservation with ID '{reservation_id}' not found."
+    )
+
+    def cancel_reservation(self, reservation_id: str) -> Reservation:
+        reservation = self.get_reservation(reservation_id)
+
+        if reservation.status != ReservationStatus.CONFIRMED:
+            raise InvalidTransitionError(
+                f"Cannot cancel reservation '{reservation_id}' "
+                 f"with status '{reservation.status.value}'."
+            )
+
+        reservation.status = ReservationStatus.CANCELLED
+
+        return reservation
+
+    def check_in_guest(self, reservation_id: str) -> Reservation:
+        reservation = self.get_reservation(reservation_id)
+
+        if reservation.status != ReservationStatus.CONFIRMED:
+            raise InvalidTransitionError(
+            f"Cannot check in reservation '{reservation_id}' "
+            f"with status '{reservation.status.value}'."
+        )
+
+        reservation.status = ReservationStatus.CHECKED_IN
+
+        return reservation
+
+    def check_out_guest(self, reservation_id: str) -> Reservation:
+        reservation = self.get_reservation(reservation_id)
+
+        if reservation.status != ReservationStatus.CHECKED_IN:
+            raise InvalidTransitionError(
+            f"Cannot check out reservation '{reservation_id}' "
+            f"with status '{reservation.status.value}'."
+        )
+
+        reservation.status = ReservationStatus.CHECKED_OUT
+
+        return reservation 
