@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -25,11 +25,13 @@ def hotel():
     """Creates a hotel new and clean hotel instance."""
     return Hotel()
 
+
 @pytest.fixture
 def sample_room():
     return Room(
         room_number=101, room_type=RoomType.SINGLE, nightly_rate=Decimal("100.00")
     )
+
 
 @pytest.fixture
 def booked_hotel(sample_guest: Guest, sample_room: Room) -> Hotel:
@@ -37,6 +39,7 @@ def booked_hotel(sample_guest: Guest, sample_room: Room) -> Hotel:
     hotel.add_room(sample_room)
     hotel.register_guest(sample_guest)
     return hotel
+
 
 @pytest.fixture
 def sample_guest():
@@ -188,7 +191,9 @@ def test_cancelled_reservation_does_not_block_room(availability_hotel: Hotel) ->
     )
 
 
-def test_is_room_available_nonexistent_room_raises_error(availability_hotel: Hotel) -> None:
+def test_is_room_available_nonexistent_room_raises_error(
+    availability_hotel: Hotel,
+) -> None:
     with pytest.raises(RoomNotFoundError):
         availability_hotel.is_room_available(
             room_number=999,
@@ -229,7 +234,7 @@ def test_is_room_available_by_reservation_status(
 ) -> None:
     reservation = availability_hotel.reservations[0]
     reservation.status = status
-    
+
     assert (
         availability_hotel.is_room_available(
             101,
@@ -238,8 +243,6 @@ def test_is_room_available_by_reservation_status(
         )
         is expected
     )
-
-
 
 
 def test_nonexistent_guest(availability_hotel: Hotel) -> None:
@@ -252,6 +255,7 @@ def test_nonexistent_guest(availability_hotel: Hotel) -> None:
             today=date(2026, 1, 1),
         )
 
+
 def test_nonexistent_room(availability_hotel: Hotel) -> None:
     with pytest.raises(RoomNotFoundError):
         availability_hotel.create_reservation(
@@ -262,6 +266,7 @@ def test_nonexistent_room(availability_hotel: Hotel) -> None:
             today=date(2026, 1, 1),
         )
 
+
 def test_check_in_in_past(availability_hotel: Hotel) -> None:
     with pytest.raises(DataValidationError):
         availability_hotel.create_reservation(
@@ -271,6 +276,8 @@ def test_check_in_in_past(availability_hotel: Hotel) -> None:
             check_out=date(2026, 1, 2),
             today=date(2026, 1, 1),
         )
+
+
 def test_room_overlap(availability_hotel: Hotel) -> None:
     with pytest.raises(OverlapError):
         availability_hotel.create_reservation(
@@ -280,7 +287,8 @@ def test_room_overlap(availability_hotel: Hotel) -> None:
             check_out=date(2026, 6, 15),
             today=date(2026, 6, 1),
         )
-    
+
+
 def test_create_reservation_success(booked_hotel) -> None:
     reservation = booked_hotel.create_reservation(
         guest_id="PASSPORT-A12345",
@@ -291,14 +299,9 @@ def test_create_reservation_success(booked_hotel) -> None:
     )
     assert reservation.reservation_id == "R1"
     assert reservation.status == ReservationStatus.CONFIRMED
-    assert reservation.total_cost == (
-        booked_hotel.get_room(101).nightly_rate * 4
-    )
+    assert reservation.total_cost == (booked_hotel.get_room(101).nightly_rate * 4)
     assert (
-        booked_hotel.is_room_available(
-            101, date(2026, 7, 1), date(2026, 7, 5)
-        )
-        is False
+        booked_hotel.is_room_available(101, date(2026, 7, 1), date(2026, 7, 5)) is False
     )
     assert reservation in booked_hotel.reservations
 
@@ -313,14 +316,14 @@ def test_create_reservation_after_previous_reservation(booked_hotel) -> None:
     )
     assert first_reservation.reservation_id == "R1"
 
-    with pytest.raises(OverlapError) :
+    with pytest.raises(OverlapError):
         booked_hotel.create_reservation(
             guest_id="PASSPORT-A12345",
             room_number=101,
             check_in=date(2026, 7, 8),
             check_out=date(2026, 7, 12),
             today=date(2026, 7, 5),
-         )
+        )
 
     second_reservation = booked_hotel.create_reservation(
         guest_id="PASSPORT-A12345",
@@ -328,18 +331,38 @@ def test_create_reservation_after_previous_reservation(booked_hotel) -> None:
         check_in=date(2026, 7, 10),
         check_out=date(2026, 7, 15),
         today=date(2026, 7, 5),
-        )
+    )
     assert second_reservation.reservation_id == "R2"
 
-def test_create_reservation_invalid_check_in_type(booked_hotel):
+
+@pytest.mark.parametrize(
+    "date_field",
+    ["check_in", "check_out"],
+)
+@pytest.mark.parametrize(
+    "invalid_date",
+    [
+        "2026-07-01",
+        None,
+        123,
+        datetime(2026, 7, 1),
+    ],
+)
+def test_create_reservation_invalid_date_type(booked_hotel, date_field, invalid_date):
+    dates = {
+        "check_in": date(2026, 7, 1),
+        "check_out": date(2026, 7, 5),
+    }
+    dates[date_field] = invalid_date
+
     with pytest.raises(DataValidationError):
         booked_hotel.create_reservation(
             guest_id="PASSPORT-A12345",
             room_number=101,
-            check_in="2026-07-01",
-            check_out=date(2026, 7, 5),
+            **dates,
             today=date(2026, 6, 30),
         )
+
 
 def test_create_reservation_check_in_today(booked_hotel):
     reservation = booked_hotel.create_reservation(

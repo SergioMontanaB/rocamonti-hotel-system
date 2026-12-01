@@ -71,15 +71,16 @@ class Hotel:
                 return False
         return True
 
-    def create_reservation(self,
-    guest_id: str,
-    room_number: int,
-    check_in: date,
-    check_out: date,
-    today: date | None = None,) -> Reservation:
+    def create_reservation(
+        self,
+        guest_id: str,
+        room_number: int,
+        check_in: date,
+        check_out: date,
+        today: date | None = None,
+    ) -> Reservation:
         guest = self.get_guest(guest_id)
         room = self.get_room(room_number)
-
 
         if not isinstance(check_in, date) or isinstance(check_in, datetime):
             raise DataValidationError("Check-in must be a date")
@@ -102,8 +103,7 @@ class Hotel:
             check_in,
             check_out,
             reservation_id=self._generate_reservation_id(),
-    )
+        )
 
         self._reservations.append(reservation)
         return reservation
-
