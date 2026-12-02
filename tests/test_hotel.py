@@ -11,10 +11,11 @@ from rocamonti.exceptions import (
     OverlapError,
     RoomNotFoundError,
 )
-from rocamonti.hotel import Hotel
+from rocamonti.hotel import ALLOWED_TRANSITIONS, Hotel
 from rocamonti.models import (
     DocumentType,
     Guest,
+    Reservation,
     ReservationStatus,
     Room,
     RoomType,
@@ -145,6 +146,20 @@ def availability_hotel(booked_hotel: Hotel) -> Hotel:
         today=date(2026, 1, 1),
     )
     return booked_hotel
+
+
+@pytest.fixture
+def confirmed_reservation(
+    booked_hotel: Hotel,
+) -> tuple[Hotel, Reservation]:
+    reservation = booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+    return booked_hotel, reservation
 
 
 ROOM_101_CASES = [
@@ -388,13 +403,13 @@ def test_get_reservation_by_id(booked_hotel):
     )
     result = booked_hotel.get_reservation("R1")
 
-    assert result is res 
-
+    assert result is res
 
 
 def test_get_nonexistent_reservation(booked_hotel):
     with pytest.raises(NotFoundError):
         booked_hotel.get_reservation("R999")
+
 
 def test_get_correct_reservation_when_multiple_exist(booked_hotel):
     first = booked_hotel.create_reservation(
@@ -431,6 +446,7 @@ def test_cancel_reservation(booked_hotel):
     assert result is reservation
     assert reservation.status == ReservationStatus.CANCELLED
 
+
 def test_cancel_already_cancelled_reservation(booked_hotel):
     booked_hotel.create_reservation(
         guest_id="PASSPORT-A12345",
@@ -444,6 +460,7 @@ def test_cancel_already_cancelled_reservation(booked_hotel):
 
     with pytest.raises(InvalidTransitionError):
         booked_hotel.cancel_reservation("R1")
+
 
 def test_cancel_reservation_releases_room(booked_hotel):
     booked_hotel.create_reservation(
@@ -482,6 +499,7 @@ def test_check_in_guest(booked_hotel):
     assert result is reservation
     assert reservation.status == ReservationStatus.CHECKED_IN
 
+
 def test_check_in_cancelled_reservation(booked_hotel):
     booked_hotel.create_reservation(
         guest_id="PASSPORT-A12345",
@@ -496,6 +514,7 @@ def test_check_in_cancelled_reservation(booked_hotel):
     with pytest.raises(InvalidTransitionError):
         booked_hotel.check_in_guest("R1")
 
+
 def test_check_in_already_checked_in_reservation(booked_hotel):
     booked_hotel.create_reservation(
         guest_id="PASSPORT-A12345",
@@ -509,6 +528,7 @@ def test_check_in_already_checked_in_reservation(booked_hotel):
 
     with pytest.raises(InvalidTransitionError):
         booked_hotel.check_in_guest("R1")
+
 
 def test_check_out_guest(booked_hotel):
     reservation = booked_hotel.create_reservation(
@@ -525,6 +545,7 @@ def test_check_out_guest(booked_hotel):
     assert result is reservation
     assert reservation.status == ReservationStatus.CHECKED_OUT
 
+
 def test_check_out_without_check_in(booked_hotel):
     booked_hotel.create_reservation(
         guest_id="PASSPORT-A12345",
@@ -536,6 +557,7 @@ def test_check_out_without_check_in(booked_hotel):
 
     with pytest.raises(InvalidTransitionError):
         booked_hotel.check_out_guest("R1")
+
 
 def test_check_out_already_checked_out_reservation(booked_hotel):
     booked_hotel.create_reservation(
@@ -552,4 +574,25 @@ def test_check_out_already_checked_out_reservation(booked_hotel):
     with pytest.raises(InvalidTransitionError):
         booked_hotel.check_out_guest("R1")
 
-        
+
+@pytest.mark.parametrize(
+    ("current_status", "new_status"),
+    [(current, new) for current in ReservationStatus for new in ReservationStatus],
+)
+def test_change_reservation_status_transitions(
+    confirmed_reservation: tuple[Hotel, Reservation],
+    current_status: ReservationStatus,
+    new_status: ReservationStatus,
+):
+    hotel, reservation = confirmed_reservation
+    reservation.status = current_status
+
+    if new_status in ALLOWED_TRANSITIONS[current_status]:
+        result = hotel._change_reservation_status(reservation, new_status)
+
+        assert result.status == new_status
+    else:
+        with pytest.raises(InvalidTransitionError):
+            hotel._change_reservation_status(reservation, new_status)
+
+        assert reservation.status == current_status

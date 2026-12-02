@@ -8,7 +8,7 @@ from .exceptions import (
     OverlapError,
     RoomNotFoundError,
 )
-from .models import Guest, Reservation, ReservationStatus, Room
+from .models import ALLOWED_TRANSITIONS, Guest, Reservation, ReservationStatus, Room
 
 
 class Hotel:
@@ -114,45 +114,39 @@ class Hotel:
             if reservation.reservation_id == reservation_id:
                 return reservation
 
-        raise NotFoundError(
-            f"Reservation with ID '{reservation_id}' not found."
-    )
+        raise NotFoundError(f"Reservation with ID '{reservation_id}' not found.")
+
+    def _change_reservation_status(
+        self,
+        reservation: Reservation,
+        new_status: ReservationStatus,
+    ) -> Reservation:
+        if new_status not in ALLOWED_TRANSITIONS[reservation.status]:
+            raise InvalidTransitionError(
+                f"Cannot change reservation '{reservation.reservation_id}' "
+                f"from '{reservation.status.value}' to '{new_status.value}'."
+            )
+
+        reservation.status = new_status
+        return reservation
 
     def cancel_reservation(self, reservation_id: str) -> Reservation:
         reservation = self.get_reservation(reservation_id)
-
-        if reservation.status != ReservationStatus.CONFIRMED:
-            raise InvalidTransitionError(
-                f"Cannot cancel reservation '{reservation_id}' "
-                 f"with status '{reservation.status.value}'."
-            )
-
-        reservation.status = ReservationStatus.CANCELLED
-
-        return reservation
+        return self._change_reservation_status(
+            reservation,
+            ReservationStatus.CANCELLED,
+        )
 
     def check_in_guest(self, reservation_id: str) -> Reservation:
         reservation = self.get_reservation(reservation_id)
-
-        if reservation.status != ReservationStatus.CONFIRMED:
-            raise InvalidTransitionError(
-            f"Cannot check in reservation '{reservation_id}' "
-            f"with status '{reservation.status.value}'."
+        return self._change_reservation_status(
+            reservation,
+            ReservationStatus.CHECKED_IN,
         )
-
-        reservation.status = ReservationStatus.CHECKED_IN
-
-        return reservation
 
     def check_out_guest(self, reservation_id: str) -> Reservation:
         reservation = self.get_reservation(reservation_id)
-
-        if reservation.status != ReservationStatus.CHECKED_IN:
-            raise InvalidTransitionError(
-            f"Cannot check out reservation '{reservation_id}' "
-            f"with status '{reservation.status.value}'."
+        return self._change_reservation_status(
+            reservation,
+            ReservationStatus.CHECKED_OUT,
         )
-
-        reservation.status = ReservationStatus.CHECKED_OUT
-
-        return reservation 
