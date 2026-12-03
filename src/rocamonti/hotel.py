@@ -3,11 +3,12 @@ from datetime import date, datetime
 from .exceptions import (
     ConflictError,
     DataValidationError,
+    InvalidTransitionError,
     NotFoundError,
     OverlapError,
     RoomNotFoundError,
 )
-from .models import Guest, Reservation, ReservationStatus, Room
+from .models import ALLOWED_TRANSITIONS, Guest, Reservation, ReservationStatus, Room
 
 
 class Hotel:
@@ -107,3 +108,59 @@ class Hotel:
 
         self._reservations.append(reservation)
         return reservation
+
+    def get_reservation(self, reservation_id: str) -> Reservation:
+        normalized_id = reservation_id.strip().upper()
+
+        for reservation in self._reservations:
+            if reservation.reservation_id == normalized_id:
+                return reservation
+
+        raise NotFoundError(f"Reservation with ID '{normalized_id}' not found.")
+
+    def _change_reservation_status(
+        self,
+        reservation: Reservation,
+        new_status: ReservationStatus,
+    ) -> Reservation:
+        if new_status not in ALLOWED_TRANSITIONS[reservation.status]:
+            raise InvalidTransitionError(
+                f"Cannot change reservation '{reservation.reservation_id}' "
+                f"from '{reservation.status.value}' to '{new_status.value}'."
+            )
+
+        reservation.status = new_status
+        return reservation
+
+    def cancel_reservation(self, reservation_id: str) -> Reservation:
+        reservation = self.get_reservation(reservation_id)
+        return self._change_reservation_status(
+            reservation,
+            ReservationStatus.CANCELLED,
+        )
+
+    def check_in_guest(self, reservation_id: str) -> Reservation:
+        reservation = self.get_reservation(reservation_id)
+        return self._change_reservation_status(
+            reservation,
+            ReservationStatus.CHECKED_IN,
+        )
+
+    def check_out_guest(self, reservation_id: str) -> Reservation:
+        reservation = self.get_reservation(reservation_id)
+        return self._change_reservation_status(
+            reservation,
+            ReservationStatus.CHECKED_OUT,
+        )
+
+    def test_get_reservation_normalizes_id(booked_hotel: Hotel):
+        reservation = booked_hotel.create_reservation(
+            guest_id="PASSPORT-A12345",
+            room_number=101,
+            check_in=date(2026, 7, 1),
+            check_out=date(2026, 7, 5),
+            today=date(2026, 6, 30),
+        )
+
+        assert booked_hotel.get_reservation("r1") is reservation
+        assert booked_hotel.get_reservation(" R1 ") is reservation

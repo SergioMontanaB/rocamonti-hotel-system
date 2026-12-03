@@ -6,14 +6,17 @@ import pytest
 from rocamonti.exceptions import (
     ConflictError,
     DataValidationError,
+    InvalidTransitionError,
     NotFoundError,
     OverlapError,
     RoomNotFoundError,
 )
 from rocamonti.hotel import Hotel
 from rocamonti.models import (
+    ALLOWED_TRANSITIONS,
     DocumentType,
     Guest,
+    Reservation,
     ReservationStatus,
     Room,
     RoomType,
@@ -144,6 +147,20 @@ def availability_hotel(booked_hotel: Hotel) -> Hotel:
         today=date(2026, 1, 1),
     )
     return booked_hotel
+
+
+@pytest.fixture
+def confirmed_reservation(
+    booked_hotel: Hotel,
+) -> tuple[Hotel, Reservation]:
+    reservation = booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+    return booked_hotel, reservation
 
 
 ROOM_101_CASES = [
@@ -375,3 +392,233 @@ def test_create_reservation_check_in_today(booked_hotel):
 
     assert reservation.reservation_id == "R1"
     assert reservation.status == ReservationStatus.CONFIRMED
+
+
+def test_get_reservation_by_id(booked_hotel):
+    res = booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+    result = booked_hotel.get_reservation("R1")
+
+    assert result is res
+
+
+def test_get_nonexistent_reservation(booked_hotel):
+    with pytest.raises(NotFoundError):
+        booked_hotel.get_reservation("R999")
+
+
+def test_get_correct_reservation_when_multiple_exist(booked_hotel):
+    first = booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    second = booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 5),
+        check_out=date(2026, 7, 8),
+        today=date(2026, 6, 30),
+    )
+
+    assert booked_hotel.get_reservation("R2") is second
+    assert booked_hotel.get_reservation("R1") is first
+
+
+def test_cancel_reservation(booked_hotel):
+    reservation = booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    result = booked_hotel.cancel_reservation("R1")
+
+    assert result is reservation
+    assert reservation.status == ReservationStatus.CANCELLED
+
+
+def test_cancel_already_cancelled_reservation(booked_hotel):
+    booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    booked_hotel.cancel_reservation("R1")
+
+    with pytest.raises(InvalidTransitionError):
+        booked_hotel.cancel_reservation("R1")
+
+
+def test_cancel_reservation_releases_room(booked_hotel):
+    booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    booked_hotel.cancel_reservation("R1")
+
+    new_reservation = booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    assert new_reservation.reservation_id == "R2"
+    assert new_reservation.status == ReservationStatus.CONFIRMED
+
+
+def test_check_in_guest(booked_hotel):
+    reservation = booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    result = booked_hotel.check_in_guest("R1")
+
+    assert result is reservation
+    assert reservation.status == ReservationStatus.CHECKED_IN
+
+
+def test_check_in_cancelled_reservation(booked_hotel):
+    booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    booked_hotel.cancel_reservation("R1")
+
+    with pytest.raises(InvalidTransitionError):
+        booked_hotel.check_in_guest("R1")
+
+
+def test_check_in_already_checked_in_reservation(booked_hotel):
+    booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    booked_hotel.check_in_guest("R1")
+
+    with pytest.raises(InvalidTransitionError):
+        booked_hotel.check_in_guest("R1")
+
+
+def test_check_out_guest(booked_hotel):
+    reservation = booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    booked_hotel.check_in_guest("R1")
+    result = booked_hotel.check_out_guest("R1")
+
+    assert result is reservation
+    assert reservation.status == ReservationStatus.CHECKED_OUT
+
+
+def test_check_out_without_check_in(booked_hotel):
+    booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    with pytest.raises(InvalidTransitionError):
+        booked_hotel.check_out_guest("R1")
+
+
+def test_check_out_already_checked_out_reservation(booked_hotel):
+    booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    booked_hotel.check_in_guest("R1")
+    booked_hotel.check_out_guest("R1")
+
+    with pytest.raises(InvalidTransitionError):
+        booked_hotel.check_out_guest("R1")
+
+
+VALID_TRANSITIONS = {
+    (ReservationStatus.CONFIRMED, ReservationStatus.CHECKED_IN),
+    (ReservationStatus.CONFIRMED, ReservationStatus.CANCELLED),
+    (ReservationStatus.CHECKED_IN, ReservationStatus.CHECKED_OUT),
+}
+
+
+@pytest.mark.parametrize(
+    ("current_status", "new_status"),
+    [(current, new) for current in ReservationStatus for new in ReservationStatus],
+)
+def test_change_reservation_status_transitions(
+    confirmed_reservation: tuple[Hotel, Reservation],
+    current_status: ReservationStatus,
+    new_status: ReservationStatus,
+):
+    hotel, reservation = confirmed_reservation
+    reservation.status = current_status
+
+    if (current_status, new_status) in VALID_TRANSITIONS:
+        result = hotel._change_reservation_status(reservation, new_status)
+
+        assert result.status == new_status
+    else:
+        with pytest.raises(InvalidTransitionError):
+            hotel._change_reservation_status(reservation, new_status)
+
+        assert reservation.status == current_status
+
+
+@pytest.mark.parametrize(
+    "method_name",
+    [
+        "cancel_reservation",
+        "check_in_guest",
+        "check_out_guest",
+    ],
+)
+def test_reservation_lifecycle_nonexistent_id(
+    booked_hotel: Hotel,
+    method_name: str,
+):
+    method = getattr(booked_hotel, method_name)
+
+    with pytest.raises(NotFoundError):
+        method("R999")
