@@ -21,6 +21,9 @@ wheels/
 .mypy_cache/
 .tox/
 
+.coverage
+htmlcov/
+coverage.xml
 # Datos locales y sensibles del hotel (mantiene sample/ pero ignora real/)
 data/real/*
 !data/real/.gitkeep
