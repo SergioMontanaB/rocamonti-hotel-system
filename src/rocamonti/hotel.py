@@ -110,11 +110,13 @@ class Hotel:
         return reservation
 
     def get_reservation(self, reservation_id: str) -> Reservation:
+        normalized_id = reservation_id.strip().upper()
+
         for reservation in self._reservations:
-            if reservation.reservation_id == reservation_id:
+            if reservation.reservation_id == normalized_id:
                 return reservation
 
-        raise NotFoundError(f"Reservation with ID '{reservation_id}' not found.")
+        raise NotFoundError(f"Reservation with ID '{normalized_id}' not found.")
 
     def _change_reservation_status(
         self,
@@ -150,3 +152,15 @@ class Hotel:
             reservation,
             ReservationStatus.CHECKED_OUT,
         )
+
+    def test_get_reservation_normalizes_id(booked_hotel: Hotel):
+        reservation = booked_hotel.create_reservation(
+            guest_id="PASSPORT-A12345",
+            room_number=101,
+            check_in=date(2026, 7, 1),
+            check_out=date(2026, 7, 5),
+            today=date(2026, 6, 30),
+        )
+
+        assert booked_hotel.get_reservation("r1") is reservation
+        assert booked_hotel.get_reservation(" R1 ") is reservation

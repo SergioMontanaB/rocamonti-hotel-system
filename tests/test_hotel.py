@@ -11,8 +11,9 @@ from rocamonti.exceptions import (
     OverlapError,
     RoomNotFoundError,
 )
-from rocamonti.hotel import ALLOWED_TRANSITIONS, Hotel
+from rocamonti.hotel import Hotel
 from rocamonti.models import (
+    ALLOWED_TRANSITIONS,
     DocumentType,
     Guest,
     Reservation,
@@ -575,6 +576,13 @@ def test_check_out_already_checked_out_reservation(booked_hotel):
         booked_hotel.check_out_guest("R1")
 
 
+VALID_TRANSITIONS = {
+    (ReservationStatus.CONFIRMED, ReservationStatus.CHECKED_IN),
+    (ReservationStatus.CONFIRMED, ReservationStatus.CANCELLED),
+    (ReservationStatus.CHECKED_IN, ReservationStatus.CHECKED_OUT),
+}
+
+
 @pytest.mark.parametrize(
     ("current_status", "new_status"),
     [(current, new) for current in ReservationStatus for new in ReservationStatus],
@@ -587,7 +595,7 @@ def test_change_reservation_status_transitions(
     hotel, reservation = confirmed_reservation
     reservation.status = current_status
 
-    if new_status in ALLOWED_TRANSITIONS[current_status]:
+    if (current_status, new_status) in VALID_TRANSITIONS:
         result = hotel._change_reservation_status(reservation, new_status)
 
         assert result.status == new_status
@@ -596,3 +604,21 @@ def test_change_reservation_status_transitions(
             hotel._change_reservation_status(reservation, new_status)
 
         assert reservation.status == current_status
+
+
+@pytest.mark.parametrize(
+    "method_name",
+    [
+        "cancel_reservation",
+        "check_in_guest",
+        "check_out_guest",
+    ],
+)
+def test_reservation_lifecycle_nonexistent_id(
+    booked_hotel: Hotel,
+    method_name: str,
+):
+    method = getattr(booked_hotel, method_name)
+
+    with pytest.raises(NotFoundError):
+        method("R999")

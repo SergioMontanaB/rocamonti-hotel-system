@@ -70,8 +70,9 @@ Notes:
 - Room: identified by `room_number`. Duplicates are not allowed.
 - Guest: identified by `guest_id` (`DOCUMENT_TYPE-DOCUMENT_NUMBER`).
   Duplicates are not allowed.
-- Reservation: identified by an integer `reservation_id` assigned by `Hotel`
-  (1, 2, 3, ...). Cancel, check-in and check-out use this id.
+- Reservation: identified by a string `reservation_id`
+  assigned by `Hotel` (`R1`, `R2`, `R3`, ...).
+  IDs are normalized to uppercase when retrieved.
 
 ## 5. Errors
 
