@@ -13,7 +13,6 @@ from rocamonti.exceptions import (
 )
 from rocamonti.hotel import Hotel
 from rocamonti.models import (
-    ALLOWED_TRANSITIONS,
     DocumentType,
     Guest,
     Reservation,
@@ -622,3 +621,16 @@ def test_reservation_lifecycle_nonexistent_id(
 
     with pytest.raises(NotFoundError):
         method("R999")
+
+
+def test_get_reservation_normalizes_id(booked_hotel: Hotel):
+    reservation = booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    assert booked_hotel.get_reservation("r1") is reservation
+    assert booked_hotel.get_reservation(" R1 ") is reservation
