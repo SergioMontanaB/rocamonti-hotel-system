@@ -622,3 +622,7 @@ def test_reservation_lifecycle_nonexistent_id(
 
     with pytest.raises(NotFoundError):
         method("R999")
+@pytest.mark.parametrize("bad_id", [None, 123, 1.5, ["R1"]])
+def test_get_reservation_invalid_id_type(booked_hotel, bad_id):
+    with pytest.raises(DataValidationError, match="Reservation ID"):
+        booked_hotel.get_reservation(bad_id)

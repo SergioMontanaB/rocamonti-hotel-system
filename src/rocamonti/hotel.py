@@ -110,6 +110,9 @@ class Hotel:
         return reservation
 
     def get_reservation(self, reservation_id: str) -> Reservation:
+        if not isinstance(reservation_id, str):
+            raise DataValidationError("Reservation ID must be a string.")
+
         normalized_id = reservation_id.strip().upper()
 
         for reservation in self._reservations:
