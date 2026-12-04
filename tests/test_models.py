@@ -363,3 +363,112 @@ def test_reservation_is_read_only(sample_guest, sample_room):
     with pytest.raises(AttributeError):
         res.reservation_id = "R100"
     assert res.reservation_id == "R1"
+
+def test_room_to_dict(sample_room):
+    data = sample_room.to_dict()
+
+    assert data == {
+        "room_number": 101,
+        "room_type": "SINGLE",
+        "nightly_rate": "150000.00",
+    }
+
+def test_room_from_dict(sample_room):
+    data = sample_room.to_dict()
+
+    room = Room.from_dict(data)
+
+    assert isinstance(room, Room)
+    assert room.room_number == sample_room.room_number
+    assert room.room_type == sample_room.room_type
+    assert room.nightly_rate == sample_room.nightly_rate
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {
+            "room_number": 0,
+            "room_type": "SINGLE",
+            "nightly_rate": "100.00",
+        },
+        {
+            "room_number": 101,
+            "room_type": "INVALID",
+            "nightly_rate": "100.00",
+        },
+        {
+            "room_number": 101,
+            "room_type": "SINGLE",
+            "nightly_rate": "invalid",
+        },
+        {
+            "room_number": 101,
+            "room_type": "SINGLE",
+            "nightly_rate": "0.00",
+        },
+    ],
+)
+def test_room_from_dict_invalid_data(data):
+    with pytest.raises(DataValidationError):
+        Room.from_dict(data)
+
+def test_guest_to_dict(sample_guest):
+    data = sample_guest.to_dict()
+
+    assert data == {
+        "name": sample_guest.name,
+        "email": sample_guest.email,
+        "phone_number": sample_guest.phone_number,
+        "document_type": sample_guest.document_type.name,
+        "document_number": sample_guest.document_number,
+    }
+
+def test_guest_from_dict(sample_guest):
+    data = sample_guest.to_dict()
+
+    guest = Guest.from_dict(data)
+
+    assert isinstance(guest, Guest)
+    assert guest.name == sample_guest.name
+    assert guest.email == sample_guest.email
+    assert guest.phone_number == sample_guest.phone_number
+    assert guest.document_type == sample_guest.document_type
+    assert guest.document_number == sample_guest.document_number
+    assert guest.guest_id == sample_guest.guest_id
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {
+            "name": "",
+            "email": "john@example.com",
+            "phone_number": "+573001234567",
+            "document_type": "COLOMBIAN_ID_CARD",
+            "document_number": "123456789",
+        },
+        {
+            "name": "John Doe",
+            "email": "invalid-email",
+            "phone_number": "+573001234567",
+            "document_type": "COLOMBIAN_ID_CARD",
+            "document_number": "123456789",
+        },
+        {
+            "name": "John Doe",
+            "email": "john@example.com",
+            "phone_number": "+573001234567",
+            "document_type": "INVALID",
+            "document_number": "123456789",
+        },
+        {
+            "name": "John Doe",
+            "email": "john@example.com",
+            "phone_number": "+573001234567",
+            "document_type": "COLOMBIAN_ID_CARD",
+            "document_number": "",
+        },
+    ],
+)
+def test_guest_from_dict_invalid_data(data):
+    with pytest.raises(DataValidationError):
+        Guest.from_dict(data)

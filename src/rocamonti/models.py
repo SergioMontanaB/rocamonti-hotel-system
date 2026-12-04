@@ -1,6 +1,6 @@
 import re
 from datetime import date, datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from enum import Enum
 
 from .exceptions import DataValidationError
@@ -48,6 +48,24 @@ class Room:
         self.room_type = room_type
         self.nightly_rate = rate
 
+    def to_dict(self) -> dict:
+        return {
+            "room_number": self.room_number,
+            "room_type": self.room_type.name,
+            "nightly_rate": str(self.nightly_rate),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Room:
+        try:
+            room_number = data["room_number"]
+            room_type = RoomType[data["room_type"]]
+            nightly_rate = Decimal(data["nightly_rate"])
+        except (KeyError, TypeError, ValueError, InvalidOperation) as error:
+            raise DataValidationError("Invalid room data.") from error
+
+        return cls(room_number, room_type, nightly_rate)
+
 
 class DocumentType(Enum):
     PASSPORT = "Passport"
@@ -90,6 +108,31 @@ class Guest:
     @property
     def guest_id(self) -> str:
         return f"{self.document_type.name}-{self.document_number}"
+
+
+    def to_dict(self) -> dict:
+        return {
+            "name": self.name,
+            "email": self.email,
+            "phone_number": self.phone_number,
+            "document_type": self.document_type.name,
+            "document_number": self.document_number,
+    }
+    @classmethod
+    def from_dict(cls, data: dict) -> Guest:
+        try:
+            document_type = DocumentType[data["document_type"]]
+
+            return cls(
+                name=data["name"],
+                email=data["email"],
+                phone_number=data["phone_number"],
+                document_type=document_type,
+                document_number=data["document_number"],
+        )
+
+        except (KeyError, TypeError, ValueError) as error:
+            raise DataValidationError("Invalid guest data.") from error
 
 
 class Reservation:
