@@ -1,7 +1,22 @@
+# JSON Storage Specification
+
+This document defines the JSON persistence format and storage rules for Rocamonti Hotel System v1.
+
+Its purpose is to establish a consistent contract for serializing, saving, loading, and validating hotel data before implementing the storage layer.
+
+## 1. JSON structure
+
+The hotel data is stored in a single JSON file.
+
+```json
 {
   "version": 1,
   "rooms": [
-    {"room_number": 101, "room_type": "SINGLE", "nightly_rate": "150000.00"}
+    {
+      "room_number": 101,
+      "room_type": "SINGLE",
+      "nightly_rate": "150000.00"
+    }
   ],
   "guests": [
     {
@@ -20,7 +35,112 @@
       "check_in": "2026-07-01",
       "check_out": "2026-07-05",
       "status": "CONFIRMED",
-      "nightly_rate": "150000.00"
+      "nightly_rate_snapshot": "150000.00"
     }
   ]
 }
+```
+
+## 2. Serialization conventions
+
+- Monetary values must be stored as strings with exactly two decimal places.
+- Dates must use ISO 8601 format (`YYYY-MM-DD`).
+- Enums must be serialized using their `name`, not their `value`.
+- Reservations must reference guests using `guest_id`.
+- Reservations must reference rooms using `room_number`.
+- Reservations must not duplicate complete guest or room information.
+
+## 3. Field definitions
+
+### Version
+
+The `version` field identifies the storage format version.
+
+It allows future changes to the JSON structure while maintaining compatibility with previously saved data.
+
+Version 1 files must contain `"version": 1`. Unsupported versions must raise `StorageError`.
+
+### Nightly rate snapshot
+
+The `nightly_rate_snapshot` field in a reservation represents the room's nightly rate at the moment the reservation was created.
+
+It must be preserved independently of the room's current nightly rate.
+
+This ensures that historical reservation costs remain unchanged if room prices are updated.
+
+### Reservation IDs
+
+Reservation IDs follow the format `R1`, `R2`, `R3`, and so on.
+
+When loading a hotel, the next ID must be calculated using the highest existing numeric ID plus one.
+
+If no reservations exist, the next ID must start at 1.
+
+## 4. File handling and validation
+
+| Situation | Expected behavior |
+|---|---|
+| File does not exist | Return an empty Hotel instance |
+| File exists but is empty | Raise `StorageError` |
+| Malformed JSON | Raise `StorageError` |
+| Missing required field | Raise `StorageError` |
+| Invalid date, enum, or decimal | Raise `StorageError` |
+| Reservation references a nonexistent guest | Raise `StorageError` |
+| Reservation references a nonexistent room | Raise `StorageError` |
+| Duplicate room numbers | Raise `StorageError` |
+| Duplicate guest IDs | Raise `StorageError` |
+| Duplicate reservation IDs | Raise `StorageError` |
+
+Loading must validate the entire file before returning a usable Hotel instance.
+
+Storage-related errors must be exposed through `StorageError`, preserving the original exception as the cause when appropriate.
+
+## 5. Safe file writing
+
+Saving must use an atomic writing strategy.
+
+1. Serialize the complete hotel data.
+2. Write the JSON content to a temporary file in the same directory as the destination file.
+3. Flush and close the temporary file.
+4. Replace the destination file using an atomic rename operation.
+
+If writing fails before replacement, the original file must remain intact.
+
+Temporary files must be cleaned up when possible.
+
+## 6. Responsibilities
+
+### models.py
+
+Each model is responsible for its own serialization and deserialization.
+
+- `Room`: `to_dict()` and `from_dict()`.
+- `Guest`: `to_dict()` and `from_dict()`.
+- `Reservation`: `to_dict()` and `from_dict()`.
+
+`Reservation.from_dict()` must resolve its guest and room references using the already reconstructed objects.
+
+It must also restore the saved `nightly_rate_snapshot`.
+
+### storage.py
+
+The storage module is responsible for file operations and coordinating serialization.
+
+Its public interface must contain only:
+
+- `save_hotel(hotel, path)`
+- `load_hotel(path)`
+
+It must handle JSON encoding/decoding, file operations, validation errors, and conversion to `StorageError`.
+
+The storage module must not contain the business logic of the hotel.
+
+## 7. Reservation reconstruction
+
+Reservations must be reconstructed using references to the existing Guest and Room objects.
+
+The loader must first reconstruct rooms and guests, then reconstruct reservations using those objects.
+
+The saved `nightly_rate_snapshot` must be restored independently of the current room rate.
+
+This preserves object relationships and historical reservation costs after loading.
