@@ -364,6 +364,7 @@ def test_reservation_is_read_only(sample_guest, sample_room):
         res.reservation_id = "R100"
     assert res.reservation_id == "R1"
 
+
 def test_room_to_dict(sample_room):
     data = sample_room.to_dict()
 
@@ -372,6 +373,7 @@ def test_room_to_dict(sample_room):
         "room_type": "SINGLE",
         "nightly_rate": "150000.00",
     }
+
 
 def test_room_from_dict(sample_room):
     data = sample_room.to_dict()
@@ -382,6 +384,7 @@ def test_room_from_dict(sample_room):
     assert room.room_number == sample_room.room_number
     assert room.room_type == sample_room.room_type
     assert room.nightly_rate == sample_room.nightly_rate
+
 
 @pytest.mark.parametrize(
     "data",
@@ -406,11 +409,18 @@ def test_room_from_dict(sample_room):
             "room_type": "SINGLE",
             "nightly_rate": "0.00",
         },
+        {
+            "room_number": 101,
+            "nightly_rate": "100.00",
+        },
+        None,
+        [],
     ],
 )
 def test_room_from_dict_invalid_data(data):
     with pytest.raises(DataValidationError):
         Room.from_dict(data)
+
 
 def test_guest_to_dict(sample_guest):
     data = sample_guest.to_dict()
@@ -422,6 +432,7 @@ def test_guest_to_dict(sample_guest):
         "document_type": sample_guest.document_type.name,
         "document_number": sample_guest.document_number,
     }
+
 
 def test_guest_from_dict(sample_guest):
     data = sample_guest.to_dict()
@@ -435,6 +446,7 @@ def test_guest_from_dict(sample_guest):
     assert guest.document_type == sample_guest.document_type
     assert guest.document_number == sample_guest.document_number
     assert guest.guest_id == sample_guest.guest_id
+
 
 @pytest.mark.parametrize(
     "data",
@@ -467,6 +479,14 @@ def test_guest_from_dict(sample_guest):
             "document_type": "COLOMBIAN_ID_CARD",
             "document_number": "",
         },
+        {
+            "name": "John Doe",
+            "email": "john@example.com",
+            "phone_number": "+573001234567",
+            "document_number": "123456789",
+        },
+        None,
+        [],
     ],
 )
 def test_guest_from_dict_invalid_data(data):

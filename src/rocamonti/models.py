@@ -2,6 +2,7 @@ import re
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from enum import Enum
+from typing import Any
 
 from .exceptions import DataValidationError
 
@@ -48,7 +49,7 @@ class Room:
         self.room_type = room_type
         self.nightly_rate = rate
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "room_number": self.room_number,
             "room_type": self.room_type.name,
@@ -56,14 +57,17 @@ class Room:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> Room:
+    def from_dict(cls, data: dict[str, Any]) -> Room:
         try:
             room_number = data["room_number"]
             room_type = RoomType[data["room_type"]]
+
+            if not isinstance(data["nightly_rate"], str):
+                raise DataValidationError("Nightly rate must be stored as a string.")
+
             nightly_rate = Decimal(data["nightly_rate"])
         except (KeyError, TypeError, ValueError, InvalidOperation) as error:
             raise DataValidationError("Invalid room data.") from error
-
         return cls(room_number, room_type, nightly_rate)
 
 
@@ -109,30 +113,34 @@ class Guest:
     def guest_id(self) -> str:
         return f"{self.document_type.name}-{self.document_number}"
 
-
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "name": self.name,
             "email": self.email,
             "phone_number": self.phone_number,
             "document_type": self.document_type.name,
             "document_number": self.document_number,
-    }
+        }
+
     @classmethod
-    def from_dict(cls, data: dict) -> Guest:
+    def from_dict(cls, data: dict[str, Any]) -> Guest:
         try:
             document_type = DocumentType[data["document_type"]]
-
-            return cls(
-                name=data["name"],
-                email=data["email"],
-                phone_number=data["phone_number"],
-                document_type=document_type,
-                document_number=data["document_number"],
-        )
+            name = data["name"]
+            email = data["email"]
+            phone_number = data["phone_number"]
+            document_number = data["document_number"]
 
         except (KeyError, TypeError, ValueError) as error:
             raise DataValidationError("Invalid guest data.") from error
+
+        return cls(
+            name=name,
+            email=email,
+            phone_number=phone_number,
+            document_type=document_type,
+            document_number=document_number,
+        )
 
 
 class Reservation:
