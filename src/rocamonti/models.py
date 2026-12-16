@@ -152,6 +152,7 @@ class Reservation:
         check_out: date,
         status=ReservationStatus.CONFIRMED,
         reservation_id: str | None = None,
+        nightly_rate_snapshot: Decimal | None = None,
     ) -> None:
         if not isinstance(guest, Guest):
             raise DataValidationError("Guest must be a valid Guest instance.")
@@ -175,7 +176,24 @@ class Reservation:
 
         self.status = status
 
-        self._nightly_rate_snapshot = room.nightly_rate
+        if nightly_rate_snapshot is None:
+            self._nightly_rate_snapshot = room.nightly_rate
+
+        else:
+            if not isinstance(nightly_rate_snapshot, Decimal):
+                raise DataValidationError("Nightly rate snapshot must be a Decimal.")
+            if not nightly_rate_snapshot.is_finite() or nightly_rate_snapshot <= 0:
+                raise DataValidationError(
+                    "Nightly rate snapshot must be finite and positive."
+                )
+
+            try:
+                self._nightly_rate_snapshot = nightly_rate_snapshot.quantize(
+                    Decimal("0.01"),
+                    rounding=ROUND_HALF_UP,
+                )
+            except InvalidOperation as exc:
+                raise DataValidationError("Nightly rate snapshot is invalid.") from exc
 
         self._reservation_id: str | None = None
         if reservation_id is not None:

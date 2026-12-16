@@ -492,3 +492,154 @@ def test_guest_from_dict(sample_guest):
 def test_guest_from_dict_invalid_data(data):
     with pytest.raises(DataValidationError):
         Guest.from_dict(data)
+
+
+def test_reservation_to_dict(sample_guest, sample_room):
+    check_in = date(2026, 7, 1)
+    check_out = date(2026, 7, 3)
+
+    reservation = Reservation(
+        sample_guest,
+        sample_room,
+        check_in,
+        check_out,
+        reservation_id="R1",
+    )
+
+    data = reservation.to_dict()
+    assert data == {
+        "reservation_id": "R1",
+        "guest_id": sample_guest.guest_id,
+        "room_number": sample_room.room_number,
+        "check_in": "2026-07-01",
+        "check_out": "2026-07-03",
+        "status": "CONFIRMED",
+        "nightly_rate_snapshot": "150000.00",
+    }
+
+
+def test_reservation_rate_snapshot_serialization(sample_guest, sample_room):
+    reservation = Reservation(
+        sample_guest,
+        sample_room,
+        date(2026, 7, 1),
+        date(2026, 7, 3),
+        reservation_id="R1",
+    )
+
+    sample_room.nightly_rate = Decimal("200000.00")
+
+    data = reservation.to_dict()
+    assert data["nightly_rate_snapshot"] == "150000.00"
+
+    guests = {sample_guest.guest_id: sample_guest}
+    rooms = {sample_room.room_number: sample_room}
+
+    restored = Reservation.from_dict(data, guests, rooms)
+
+    assert restored.total_cost == Decimal("300000.00")
+    assert restored._nightly_rate_snapshot == Decimal("150000.00")
+
+
+def test_reservation_from_dict_missing_key(sample_guest, sample_room):
+    data = {
+        "guest_id": sample_guest.guest_id,
+        "room_number": sample_room.room_number,
+        "check_in": "2026-07-01",
+        "check_out": "2026-07-03",
+        "status": "CONFIRMED",
+        "nightly_rate_snapshot": "150000.00",
+    }
+
+    guests = {sample_guest.guest_id: sample_guest}
+    rooms = {sample_room.room_number: sample_room}
+
+    with pytest.raises(DataValidationError):
+        Reservation.from_dict(data, guests, rooms)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("check_in", "2026-02-30"),
+        ("status", "INVALID"),
+    ],
+)
+def test_reservation_from_dict_invalid_values(sample_guest, sample_room, field, value):
+    data = {
+        "reservation_id": "R1",
+        "guest_id": sample_guest.guest_id,
+        "room_number": sample_room.room_number,
+        "check_in": "2026-07-01",
+        "check_out": "2026-07-03",
+        "status": "CONFIRMED",
+        "nightly_rate_snapshot": "150000.00",
+    }
+
+    data[field] = value
+
+    guests = {sample_guest.guest_id: sample_guest}
+    rooms = {sample_room.room_number: sample_room}
+
+    with pytest.raises(DataValidationError):
+        Reservation.from_dict(data, guests, rooms)
+
+
+@pytest.mark.parametrize(
+    "nightly_rate",
+    [
+        150000.00,
+        "-150000.00",
+        "0.00",
+    ],
+)
+def test_reservation_from_dict_invalid_nightly_rate(
+    sample_guest, sample_room, nightly_rate
+):
+    data = {
+        "reservation_id": "R1",
+        "guest_id": sample_guest.guest_id,
+        "room_number": sample_room.room_number,
+        "check_in": "2026-07-01",
+        "check_out": "2026-07-03",
+        "status": "CONFIRMED",
+        "nightly_rate_snapshot": nightly_rate,
+    }
+
+    guests = {sample_guest.guest_id: sample_guest}
+    rooms = {sample_room.room_number: sample_room}
+
+    with pytest.raises(DataValidationError):
+        Reservation.from_dict(data, guests, rooms)
+
+
+def test_reservation_from_dict_unknown_guest(sample_guest, sample_room):
+    data = {
+        "reservation_id": "R1",
+        "guest_id": sample_guest.guest_id,
+        "room_number": sample_room.room_number,
+        "check_in": "2026-07-01",
+        "check_out": "2026-07-03",
+        "status": "CONFIRMED",
+        "nightly_rate_snapshot": "150000.00",
+    }
+
+    rooms = {sample_room.room_number: sample_room}
+    with pytest.raises(DataValidationError):
+        Reservation.from_dict(data, {}, rooms)
+
+
+def test_reservation_from_dict_unknown_room(sample_guest, sample_room):
+    data = {
+        "reservation_id": "R1",
+        "guest_id": sample_guest.guest_id,
+        "room_number": sample_room.room_number,
+        "check_in": "2026-07-01",
+        "check_out": "2026-07-03",
+        "status": "CONFIRMED",
+        "nightly_rate_snapshot": "150000.00",
+    }
+
+    guests = {sample_guest.guest_id: sample_guest}
+    with pytest.raises(DataValidationError):
+        Reservation.from_dict(data, guests, {})
