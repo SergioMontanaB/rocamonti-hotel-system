@@ -110,30 +110,29 @@ Temporary files must be cleaned up when possible.
 
 ## 6. Responsibilities
 
-### models.py
+### Models (`models.py`)
 
-Each model is responsible for its own serialization and deserialization.
+- Each model (`Room`, `Guest`, and `Reservation`) is responsible for its own serialization and deserialization through `to_dict()` and `from_dict()`.
+- `Reservation` resolves its guest and room references using the dictionaries provided during deserialization.
+- Models validate and reconstruct their own data.
 
-- `Room`: `to_dict()` and `from_dict()`.
-- `Guest`: `to_dict()` and `from_dict()`.
-- `Reservation`: `to_dict()` and `from_dict()`.
+### Hotel (`hotel.py`)
 
-`Reservation.from_dict()` must resolve its guest and room references using the already reconstructed objects.
+- `Hotel.to_dict()` serializes the complete hotel state, including rooms, guests, and reservations.
+- `Hotel.from_dict()` reconstructs the hotel aggregate in dependency order:
+  1. Rooms
+  2. Guests
+  3. Reservations
+- The hotel ensures reservations reference the same room and guest instances registered in the aggregate.
+- The hotel restores the next reservation ID based on the highest existing numeric reservation ID.
 
-It must also restore the saved `nightly_rate_snapshot`.
+### Storage (`storage.py`)
 
-### storage.py
-
-The storage module is responsible for file operations and coordinating serialization.
-
-Its public interface must contain only:
-
-- `save_hotel(hotel, path)`
-- `load_hotel(path)`
-
-It must handle JSON encoding/decoding, file operations, validation errors, and conversion to `StorageError`.
-
-The storage module must not contain the business logic of the hotel.
+- Handles JSON file reading and writing.
+- Converts between JSON data and the hotel aggregate using `Hotel.to_dict()` and `Hotel.from_dict()`.
+- Handles missing files, malformed JSON, filesystem errors, and converts relevant failures into `StorageError`.
+- Implements atomic writes using a temporary file and replacement.
+- Does not contain hotel business logic or model reconstruction logic.
 
 ## 7. Reservation reconstruction
 

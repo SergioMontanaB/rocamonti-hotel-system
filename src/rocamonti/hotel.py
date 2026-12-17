@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from typing import Any
 
 from .exceptions import (
     ConflictError,
@@ -21,6 +22,87 @@ class Hotel:
     @property
     def reservations(self) -> list[Reservation]:
         return self._reservations.copy()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "rooms": [room.to_dict() for room in self._rooms.values()],
+            "guests": [guest.to_dict() for guest in self._guests.values()],
+            "reservations": [
+                reservation.to_dict() for reservation in self._reservations
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Hotel:
+        if not isinstance(data, dict):
+            raise DataValidationError("Hotel data must be a dictionary.")
+
+        try:
+            rooms_data = data["rooms"]
+            guests_data = data["guests"]
+            reservations_data = data["reservations"]
+
+            if not all(
+                isinstance(items, list)
+                for items in (rooms_data, guests_data, reservations_data)
+            ):
+                raise DataValidationError(
+                    "Rooms, guests and reservations must be lists."
+                )
+
+            hotel = cls()
+
+            for room_data in rooms_data:
+                hotel.add_room(Room.from_dict(room_data))
+
+            for guest_data in guests_data:
+                hotel.register_guest(Guest.from_dict(guest_data))
+
+            for reservation_data in reservations_data:
+                reservation = Reservation.from_dict(
+                    reservation_data,
+                    hotel._guests,
+                    hotel._rooms,
+                )
+                hotel._add_existing_reservation(reservation)
+
+            reservation_numbers = [
+                int(reservation.reservation_id[1:])
+                for reservation in hotel._reservations
+                if reservation.reservation_id is not None
+                and reservation.reservation_id.startswith("R")
+                and reservation.reservation_id[1:].isdigit()
+            ]
+
+            hotel._next_id = max(reservation_numbers, default=0) + 1
+
+            return hotel
+
+        except (KeyError, TypeError, ValueError) as exc:
+            raise DataValidationError("Invalid hotel data.") from exc
+
+    def _add_existing_reservation(self, reservation: Reservation) -> None:
+        reservation_id = reservation.reservation_id
+
+        if not isinstance(reservation_id, str) or not reservation_id:
+            raise DataValidationError("Reservation ID must be a non-empty string.")
+
+        if any(
+            existing.reservation_id == reservation_id for existing in self._reservations
+        ):
+            raise ConflictError(f"Reservation {reservation_id} already exists.")
+
+        if (
+            reservation.status is not ReservationStatus.CANCELLED
+            and not self.is_room_available(
+                reservation.room.room_number,
+                reservation.check_in,
+                reservation.check_out,
+            )
+        ):
+            raise OverlapError("Room is not available for these dates.")
+
+        self._reservations.append(reservation)
 
     def add_room(self, room: Room) -> Room:
         if room.room_number in self._rooms:

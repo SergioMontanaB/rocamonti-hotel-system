@@ -627,3 +627,69 @@ def test_reservation_lifecycle_nonexistent_id(
 def test_get_reservation_invalid_id_type(booked_hotel, bad_id):
     with pytest.raises(DataValidationError, match="Reservation ID"):
         booked_hotel.get_reservation(bad_id)
+
+
+def test_hotel_to_dict(booked_hotel: Hotel) -> None:
+    booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    data = booked_hotel.to_dict()
+    assert len(data["rooms"]) == 1
+    assert len(data["guests"]) == 1
+    assert len(data["reservations"]) == 1
+
+    assert data["rooms"][0]["room_number"] == 101
+    assert data["guests"][0]["document_number"] == "A12345"
+    assert data["reservations"][0]["reservation_id"] == "R1"
+
+
+def test_hotel_from_dict_restores_hotel(booked_hotel: Hotel) -> None:
+    booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    data = booked_hotel.to_dict()
+    restored = Hotel.from_dict(data)
+
+    assert len(restored.list_all_rooms()) == 1
+    assert len(restored.list_all_guests()) == 1
+    assert len(restored.reservations) == 1
+
+    reservation = restored.get_reservation("R1")
+
+    assert reservation.guest is restored.get_guest("PASSPORT-A12345")
+    assert reservation.room is restored.get_room(101)
+    assert reservation.reservation_id == "R1"
+
+
+def test_hotel_from_dict_restores_next_reservation_id(
+    booked_hotel: Hotel,
+) -> None:
+    booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    restored = Hotel.from_dict(booked_hotel.to_dict())
+
+    reservation = restored.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 5),
+        check_out=date(2026, 7, 8),
+        today=date(2026, 6, 30),
+    )
+
+    assert reservation.reservation_id == "R2"

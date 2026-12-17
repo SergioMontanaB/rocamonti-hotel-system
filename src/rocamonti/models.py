@@ -214,6 +214,52 @@ class Reservation:
         cost = self._nightly_rate_snapshot * Decimal(self.nights)
         return cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "reservation_id": self.reservation_id,
+            "guest_id": self.guest.guest_id,
+            "room_number": self.room.room_number,
+            "check_in": self.check_in.isoformat(),
+            "check_out": self.check_out.isoformat(),
+            "status": self.status.name,
+            "nightly_rate_snapshot": str(self._nightly_rate_snapshot),
+        }
+
+    @classmethod
+    def from_dict(
+        cls,
+        data: dict[str, Any],
+        guests: dict[str, Guest],
+        rooms: dict[int, Room],
+    ) -> Reservation:
+        try:
+            guest = guests[data["guest_id"]]
+            room = rooms[data["room_number"]]
+
+            check_in = date.fromisoformat(data["check_in"])
+            check_out = date.fromisoformat(data["check_out"])
+            status = ReservationStatus[data["status"]]
+
+            rate_data = data["nightly_rate_snapshot"]
+
+            if not isinstance(rate_data, str):
+                raise DataValidationError("Nightly rate snapshot must be a string.")
+
+            nightly_rate_snapshot = Decimal(rate_data)
+
+            return cls(
+                guest=guest,
+                room=room,
+                check_in=check_in,
+                check_out=check_out,
+                status=status,
+                reservation_id=data["reservation_id"],
+                nightly_rate_snapshot=nightly_rate_snapshot,
+            )
+
+        except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
+            raise DataValidationError("Invalid reservation data.") from exc
+
 
 ALLOWED_TRANSITIONS = {
     ReservationStatus.CONFIRMED: {
