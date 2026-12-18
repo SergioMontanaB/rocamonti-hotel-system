@@ -839,3 +839,16 @@ def test_hotel_from_dict_preserves_checked_in_status_and_rate_snapshot(
     assert restored_reservation.status is ReservationStatus.CHECKED_IN
     assert restored_reservation.nightly_rate_snapshot == original_rate
     assert restored_reservation.room.nightly_rate == Decimal("150.00")
+
+
+def test_get_reservation_normalizes_id(booked_hotel: Hotel):
+    reservation = booked_hotel.create_reservation(
+        guest_id="PASSPORT-A12345",
+        room_number=101,
+        check_in=date(2026, 7, 1),
+        check_out=date(2026, 7, 5),
+        today=date(2026, 6, 30),
+    )
+
+    assert booked_hotel.get_reservation("r1") is reservation
+    assert booked_hotel.get_reservation(" R1 ") is reservation
