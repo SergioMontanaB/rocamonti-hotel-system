@@ -150,7 +150,7 @@ class Reservation:
         room: Room,
         check_in: date,
         check_out: date,
-        status=ReservationStatus.CONFIRMED,
+        status: ReservationStatus = ReservationStatus.CONFIRMED,
         reservation_id: str | None = None,
         nightly_rate_snapshot: Decimal | None = None,
     ) -> None:
@@ -206,6 +206,10 @@ class Reservation:
         return self._reservation_id
 
     @property
+    def nightly_rate_snapshot(self) -> Decimal:
+        return self._nightly_rate_snapshot
+
+    @property
     def nights(self) -> int:
         return (self.check_out - self.check_in).days
 
@@ -222,7 +226,7 @@ class Reservation:
             "check_in": self.check_in.isoformat(),
             "check_out": self.check_out.isoformat(),
             "status": self.status.name,
-            "nightly_rate_snapshot": str(self._nightly_rate_snapshot),
+            "nightly_rate_snapshot": str(self.nightly_rate_snapshot),
         }
 
     @classmethod
@@ -233,32 +237,44 @@ class Reservation:
         rooms: dict[int, Room],
     ) -> Reservation:
         try:
-            guest = guests[data["guest_id"]]
-            room = rooms[data["room_number"]]
-
-            check_in = date.fromisoformat(data["check_in"])
-            check_out = date.fromisoformat(data["check_out"])
-            status = ReservationStatus[data["status"]]
-
+            guest_id = data["guest_id"]
+            room_number = data["room_number"]
+            check_in_data = data["check_in"]
+            check_out_data = data["check_out"]
+            status_data = data["status"]
+            reservation_id = data["reservation_id"]
             rate_data = data["nightly_rate_snapshot"]
 
-            if not isinstance(rate_data, str):
-                raise DataValidationError("Nightly rate snapshot must be a string.")
+        except (KeyError, TypeError) as exc:
+            raise DataValidationError("Invalid reservation data.") from exc
 
+        if guest_id not in guests:
+            raise DataValidationError(f"Unknown guest '{guest_id}'.")
+
+        if room_number not in rooms:
+            raise DataValidationError(f"Unknown room '{room_number}'.")
+
+        if not isinstance(rate_data, str):
+            raise DataValidationError("Nightly rate snapshot must be a string.")
+
+        try:
+            check_in = date.fromisoformat(check_in_data)
+            check_out = date.fromisoformat(check_out_data)
+            status = ReservationStatus[status_data]
             nightly_rate_snapshot = Decimal(rate_data)
 
-            return cls(
-                guest=guest,
-                room=room,
-                check_in=check_in,
-                check_out=check_out,
-                status=status,
-                reservation_id=data["reservation_id"],
-                nightly_rate_snapshot=nightly_rate_snapshot,
-            )
-
-        except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
+        except (TypeError, ValueError, KeyError, InvalidOperation) as exc:
             raise DataValidationError("Invalid reservation data.") from exc
+
+        return cls(
+            guest=guests[guest_id],
+            room=rooms[room_number],
+            check_in=check_in,
+            check_out=check_out,
+            status=status,
+            reservation_id=reservation_id,
+            nightly_rate_snapshot=nightly_rate_snapshot,
+        )
 
 
 ALLOWED_TRANSITIONS = {

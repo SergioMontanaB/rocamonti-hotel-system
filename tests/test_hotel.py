@@ -693,3 +693,149 @@ def test_hotel_from_dict_restores_next_reservation_id(
     )
 
     assert reservation.reservation_id == "R2"
+
+
+@pytest.mark.parametrize(
+    "reservation_id",
+    ["X5", "R", "R0", "R01", "R²"],
+)
+def test_hotel_from_dict_rejects_invalid_reservation_id(
+    reservation_id,
+    confirmed_reservation,
+):
+    hotel, _ = confirmed_reservation
+    data = hotel.to_dict()
+    data["reservations"][0]["reservation_id"] = reservation_id
+
+    with pytest.raises(DataValidationError):
+        Hotel.from_dict(data)
+
+
+def test_hotel_from_dict_rejects_non_dict():
+    with pytest.raises(DataValidationError):
+        Hotel.from_dict(None)
+
+
+@pytest.mark.parametrize(
+    "missing_key",
+    ["rooms", "guests", "reservations"],
+)
+def test_hotel_from_dict_rejects_missing_key(
+    booked_hotel: Hotel,
+    missing_key: str,
+):
+    data = booked_hotel.to_dict()
+    del data[missing_key]
+
+    with pytest.raises(DataValidationError):
+        Hotel.from_dict(data)
+
+
+@pytest.mark.parametrize(
+    "invalid_value",
+    ["not a list", None, 123, {}],
+)
+@pytest.mark.parametrize(
+    "key",
+    ["rooms", "guests", "reservations"],
+)
+def test_hotel_from_dict_rejects_non_list_values(
+    booked_hotel: Hotel,
+    key: str,
+    invalid_value,
+):
+    data = booked_hotel.to_dict()
+    data[key] = invalid_value
+
+    with pytest.raises(DataValidationError):
+        Hotel.from_dict(data)
+
+
+def test_hotel_from_dict_rejects_duplicate_rooms(
+    booked_hotel: Hotel,
+):
+    data = booked_hotel.to_dict()
+    data["rooms"].append(data["rooms"][0].copy())
+
+    with pytest.raises(ConflictError):
+        Hotel.from_dict(data)
+
+
+def test_hotel_from_dict_rejects_duplicate_guests(
+    booked_hotel: Hotel,
+):
+    data = booked_hotel.to_dict()
+    data["guests"].append(data["guests"][0].copy())
+
+    with pytest.raises(ConflictError):
+        Hotel.from_dict(data)
+
+
+def test_hotel_from_dict_rejects_duplicate_reservation_ids(
+    confirmed_reservation,
+):
+    hotel, _ = confirmed_reservation
+    data = hotel.to_dict()
+    duplicate = data["reservations"][0].copy()
+    data["reservations"].append(duplicate)
+
+    with pytest.raises(ConflictError):
+        Hotel.from_dict(data)
+
+
+def test_hotel_from_dict_rejects_overlapping_active_reservations(
+    confirmed_reservation,
+):
+    hotel, _ = confirmed_reservation
+    data = hotel.to_dict()
+
+    second_reservation = data["reservations"][0].copy()
+    second_reservation["reservation_id"] = "R2"
+    data["reservations"].append(second_reservation)
+
+    with pytest.raises(OverlapError):
+        Hotel.from_dict(data)
+
+
+def test_hotel_from_dict_allows_overlapping_cancelled_reservations(
+    confirmed_reservation,
+):
+    hotel, reservation = confirmed_reservation
+    reservation.status = ReservationStatus.CANCELLED
+
+    data = hotel.to_dict()
+    second_reservation = data["reservations"][0].copy()
+    second_reservation["reservation_id"] = "R2"
+    data["reservations"].append(second_reservation)
+
+    restored = Hotel.from_dict(data)
+
+    assert len(restored.reservations) == 2
+
+
+def test_hotel_from_dict_restores_empty_hotel():
+    hotel = Hotel()
+
+    restored = Hotel.from_dict(hotel.to_dict())
+
+    assert restored.to_dict() == hotel.to_dict()
+    assert restored.reservations == []
+
+
+def test_hotel_from_dict_preserves_checked_in_status_and_rate_snapshot(
+    confirmed_reservation,
+):
+    hotel, reservation = confirmed_reservation
+
+    original_rate = reservation.nightly_rate_snapshot
+
+    hotel.check_in_guest(reservation.reservation_id)
+
+    reservation.room.nightly_rate = Decimal("150.00")
+    restored = Hotel.from_dict(hotel.to_dict())
+
+    restored_reservation = restored.get_reservation(reservation.reservation_id)
+
+    assert restored_reservation.status is ReservationStatus.CHECKED_IN
+    assert restored_reservation.nightly_rate_snapshot == original_rate
+    assert restored_reservation.room.nightly_rate == Decimal("150.00")

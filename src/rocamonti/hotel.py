@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from typing import Any
 
@@ -84,8 +85,12 @@ class Hotel:
     def _add_existing_reservation(self, reservation: Reservation) -> None:
         reservation_id = reservation.reservation_id
 
-        if not isinstance(reservation_id, str) or not reservation_id:
-            raise DataValidationError("Reservation ID must be a non-empty string.")
+        if not isinstance(reservation_id, str) or not re.fullmatch(
+            r"R[1-9]\d*", reservation_id
+        ):
+            raise DataValidationError(
+                "Reservation ID must follow the format R<number>."
+            )
 
         if any(
             existing.reservation_id == reservation_id for existing in self._reservations

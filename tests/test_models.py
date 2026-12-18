@@ -538,7 +538,7 @@ def test_reservation_rate_snapshot_serialization(sample_guest, sample_room):
     restored = Reservation.from_dict(data, guests, rooms)
 
     assert restored.total_cost == Decimal("300000.00")
-    assert restored._nightly_rate_snapshot == Decimal("150000.00")
+    assert restored.nightly_rate_snapshot == Decimal("150000.00")
 
 
 def test_reservation_from_dict_missing_key(sample_guest, sample_room):
