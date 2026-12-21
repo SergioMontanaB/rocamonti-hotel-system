@@ -4,8 +4,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 from .exceptions import HotelError, StorageError
 from .hotel import Hotel
 
@@ -51,7 +49,7 @@ def load_hotel(path: str | Path) -> Hotel:
         content = source.read_text(encoding="utf-8")
     except FileNotFoundError:
         return Hotel()
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise StorageError(f"Could not read hotel data from '{source}'.") from exc
 
     if not content.strip():
@@ -81,32 +79,3 @@ def load_hotel(path: str | Path) -> Hotel:
         raise
     except (json.JSONDecodeError, HotelError, TypeError, ValueError) as exc:
         raise StorageError("Hotel storage contains invalid data.") from exc
-
-
-def test_save_hotel_preserves_existing_file_when_replace_fails(
-    tmp_path,
-    sample_hotel,
-    monkeypatch,
-):
-    file_path = tmp_path / "hotel.json"
-    original_content = '{"original": true}'
-    file_path.write_text(original_content, encoding="utf-8")
-
-    def fail_replace(source, destination):
-        raise OSError("Simulated replacement failure")
-
-    monkeypatch.setattr("rocamonti.storage.os.replace", fail_replace)
-
-    with pytest.raises(StorageError):
-        save_hotel(sample_hotel, file_path)
-
-    assert file_path.read_text(encoding="utf-8") == original_content
-    assert list(tmp_path.glob("*.tmp")) == []
-
-
-def test_save_hotel_accepts_string_path(tmp_path, sample_hotel):
-    file_path = str(tmp_path / "hotel.json")
-
-    save_hotel(sample_hotel, file_path)
-
-    assert load_hotel(file_path).to_dict() == sample_hotel.to_dict()

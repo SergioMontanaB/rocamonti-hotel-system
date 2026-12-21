@@ -267,3 +267,138 @@ def test_load_hotel_rejects_duplicate_reservation_ids(
 
     with pytest.raises(StorageError):
         load_hotel(file_path)
+
+
+def test_save_hotel_preserves_existing_file_when_replace_fails(
+    tmp_path,
+    sample_hotel,
+    monkeypatch,
+):
+    file_path = tmp_path / "hotel.json"
+    original_content = '{"original": true}'
+    file_path.write_text(original_content, encoding="utf-8")
+
+    def fail_replace(source, destination):
+        raise OSError("Simulated replacement failure")
+
+    monkeypatch.setattr("rocamonti.storage.os.replace", fail_replace)
+
+    with pytest.raises(StorageError):
+        save_hotel(sample_hotel, file_path)
+
+    assert file_path.read_text(encoding="utf-8") == original_content
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_save_hotel_accepts_string_path(tmp_path, sample_hotel):
+    file_path = str(tmp_path / "hotel.json")
+
+    save_hotel(sample_hotel, file_path)
+
+    assert load_hotel(file_path).to_dict() == sample_hotel.to_dict()
+
+
+def test_load_hotel_raises_storage_error_for_invalid_utf8(tmp_path):
+    file_path = tmp_path / "hotel.json"
+    file_path.write_bytes(b"\xff\xfe\x00")
+
+    with pytest.raises(StorageError):
+        load_hotel(file_path)
+
+
+def test_load_hotel_raises_storage_error_when_path_is_directory(tmp_path):
+    with pytest.raises(StorageError):
+        load_hotel(tmp_path)
+
+
+def test_load_hotel_rejects_json_list_as_root(tmp_path):
+    file_path = tmp_path / "hotel.json"
+    file_path.write_text("[]", encoding="utf-8")
+
+    with pytest.raises(StorageError):
+        load_hotel(file_path)
+
+
+def test_load_hotel_rejects_invalid_reservation_id(
+    tmp_path,
+    sample_hotel,
+):
+    file_path = tmp_path / "hotel.json"
+    data = {
+        "version": 1,
+        **sample_hotel.to_dict(),
+    }
+    data["reservations"][0]["reservation_id"] = "X5"
+
+    file_path.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(StorageError):
+        load_hotel(file_path)
+
+
+def test_load_hotel_rejects_invalid_reservation_date(
+    tmp_path,
+    sample_hotel,
+):
+    file_path = tmp_path / "hotel.json"
+    data = {
+        "version": 1,
+        **sample_hotel.to_dict(),
+    }
+    data["reservations"][0]["check_in"] = "2026-02-30"
+
+    file_path.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(StorageError):
+        load_hotel(file_path)
+
+
+def test_save_hotel_twice_overwrites_previous_data(
+    tmp_path,
+    sample_hotel,
+):
+    file_path = tmp_path / "hotel.json"
+
+    save_hotel(sample_hotel, file_path)
+
+    room = sample_hotel.get_room(101)
+    room.nightly_rate = Decimal("200000.00")
+
+    save_hotel(sample_hotel, file_path)
+
+    restored = load_hotel(file_path)
+
+    assert restored.get_room(101).nightly_rate == Decimal("200000.00")
+
+
+def test_save_hotel_raises_storage_error_when_parent_directory_does_not_exist(
+    tmp_path,
+    sample_hotel,
+):
+    file_path = tmp_path / "missing_directory" / "hotel.json"
+
+    with pytest.raises(StorageError):
+        save_hotel(sample_hotel, file_path)
+
+
+def test_load_hotel_rejects_overlapping_reservations(
+    tmp_path,
+    sample_hotel,
+):
+    data = sample_hotel.to_dict()
+    second_reservation = data["reservations"][0].copy()
+
+    second_reservation["reservation_id"] = "R2"
+    second_reservation["check_in"] = "2027-01-03"
+    second_reservation["check_out"] = "2027-01-06"
+
+    data["reservations"].append(second_reservation)
+
+    file_path = tmp_path / "hotel.json"
+    file_path.write_text(
+        json.dumps({"version": 1, **data}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(StorageError):
+        load_hotel(file_path)

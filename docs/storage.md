@@ -143,3 +143,7 @@ The loader must first reconstruct rooms and guests, then reconstruct reservation
 The saved `nightly_rate_snapshot` must be restored independently of the current room rate.
 
 This preserves object relationships and historical reservation costs after loading.
+
+- `save_hotel()` raises `StorageError` if the destination directory does not exist. It does not create directories automatically.
+- `load_hotel()` raises `StorageError` if the file contains invalid UTF-8 data.
+- `load_hotel()` raises `StorageError` if the stored data contains overlapping active reservations for the same room.
